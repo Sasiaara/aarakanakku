@@ -1,16 +1,14 @@
 'use strict';
 /*
- * ஆரா கணக்கு / Aara Kanakku (working name): a private ledger for what you gave and what you got.
- * Local-only: everything is stored in this browser (localStorage). No server, no network calls.
- *
- * Convention: "gave" adds to what a person owes you, "got" reduces it.
- *   balance > 0  -> you'll get      balance < 0  -> you'll give      balance = 0 -> settled
- * Money is whole paise (integers) everywhere; text appears only at the screen edge.
+ * ஆரா கணக்கு / Aara Kanakku: private ledger with bill/receipt photo attachments.
+ * Ledger records stay in localStorage; compressed bill images are stored in IndexedDB.
  */
 (() => {
   const KEY = 'aara-kanakku-v1';
-  const COUNTRY_CODE = '91'; // added to 10-digit phone numbers for WhatsApp and SMS links
-  const MAX_FILE_BYTES = 5 * 1024 * 1024;
+  const BILL_DB = 'aara-kanakku-bills-v1';
+  const BILL_STORE = 'bills';
+  const COUNTRY_CODE = '91';
+  const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
   /* ---------------------------------------------------------------- strings */
   const STR = {
@@ -22,6 +20,12 @@
       tabAll: 'All', tabCustomers: 'Customers', tabSuppliers: 'Suppliers', filterLabel: 'Show',
       kindLabel: 'Type', kindCustomer: 'Customer', kindSupplier: 'Supplier',
       name: 'Name', phone: 'Phone number (optional)', amount: 'Amount (₹)', date: 'Date', note: 'Note (optional)',
+      billWord: 'Bill', billLabel: 'Bill / receipt photo (optional)',
+      addBill: 'Add bill photo', changeBill: 'Change bill', removeBill: 'Remove bill',
+      viewBill: 'View bill', downloadBill: 'Download',
+      processingBill: 'Preparing image…',
+      billError: 'Could not read that image. Try another photo.',
+      billMissing: 'Bill image was not found in this browser.',
       save: 'Save', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', undo: 'Undo', close: 'Close', back: 'Back',
       emptyHomeTitle: 'No one added yet',
       emptyHomeBody: 'Add a customer or a supplier, then record what you gave and what you got.',
@@ -34,7 +38,7 @@
       remindText: 'Hello {name}, a gentle reminder: {amount} is due. Thank you.',
       statement: 'Print statement', statementTitle: 'Statement', settings: 'Settings', language: 'Language',
       backup: 'Download backup', restore: 'Restore from backup',
-      backupHint: 'Your records live only in this browser. Download a backup often. Clearing browser data erases them.',
+      backupHint: 'Your records and bills live only in this browser. Download a backup often. Clearing browser data erases them.',
       restoreDone: 'Backup restored.',
       restoreBad: 'That file is not a valid backup. Nothing was changed.',
       restoreConfirm: 'Restoring replaces every record in this browser with the backup. Continue?',
@@ -54,6 +58,12 @@
       tabAll: 'அனைவரும்', tabCustomers: 'வாடிக்கையாளர்கள்', tabSuppliers: 'சப்ளையர்கள்', filterLabel: 'காட்டு',
       kindLabel: 'வகை', kindCustomer: 'வாடிக்கையாளர்', kindSupplier: 'சப்ளையர்',
       name: 'பெயர்', phone: 'தொலைபேசி எண் (விருப்பம்)', amount: 'தொகை (₹)', date: 'தேதி', note: 'குறிப்பு (விருப்பம்)',
+      billWord: 'பில்', billLabel: 'பில் / ரசீது படம் (விருப்பம்)',
+      addBill: 'பில் படம் சேர்', changeBill: 'பில்லை மாற்று', removeBill: 'பில்லை நீக்கு',
+      viewBill: 'பில்லைப் பார்', downloadBill: 'பதிவிறக்கு',
+      processingBill: 'படம் தயாராகிறது…',
+      billError: 'இந்தப் படத்தைப் படிக்க முடியவில்லை. வேறு படத்தைத் தேர்ந்தெடுக்கவும்.',
+      billMissing: 'பில் படம் இந்த உலாவியில் இல்லை.',
       save: 'சேமி', cancel: 'ரத்து செய்', delete: 'நீக்கு', edit: 'திருத்து', undo: 'மீளமை', close: 'மூடு', back: 'பின்செல்',
       emptyHomeTitle: 'இன்னும் யாரும் சேர்க்கப்படவில்லை',
       emptyHomeBody: 'ஒரு வாடிக்கையாளரையோ சப்ளையரையோ சேர்த்து, கொடுத்ததையும் பெற்றதையும் பதிவு செய்யுங்கள்.',
@@ -67,7 +77,7 @@
       remindText: 'வணக்கம் {name}, அன்பான நினைவூட்டல்: {amount} செலுத்த வேண்டியுள்ளது. நன்றி.',
       statement: 'அறிக்கையை அச்சிடு', statementTitle: 'அறிக்கை', settings: 'அமைப்புகள்', language: 'மொழி',
       backup: 'காப்புப்பிரதியைப் பதிவிறக்கு', restore: 'காப்புப்பிரதியிலிருந்து மீட்டெடு',
-      backupHint: 'உங்கள் பதிவுகள் இந்த உலாவியில் மட்டுமே உள்ளன. அடிக்கடி காப்புப்பிரதி எடுங்கள். உலாவித் தரவை அழித்தால் இவையும் அழியும்.',
+      backupHint: 'உங்கள் பதிவுகளும் பில்களும் இந்த உலாவியில் மட்டுமே உள்ளன. அடிக்கடி காப்புப்பிரதி எடுங்கள்.',
       restoreDone: 'காப்புப்பிரதி மீட்டெடுக்கப்பட்டது.',
       restoreBad: 'அந்தக் கோப்பு சரியான காப்புப்பிரதி அல்ல. எதுவும் மாற்றப்படவில்லை.',
       restoreConfirm: 'மீட்டெடுத்தால், இந்த உலாவியில் உள்ள எல்லாப் பதிவுகளும் காப்புப்பிரதியால் மாற்றப்படும். தொடரலாமா?',
@@ -80,6 +90,136 @@
       entryA11y: '{type}, {amount} ரூபாய், {date}, இருப்பு {bal}',
     },
   };
+
+  /* ------------------------------------------------------ bill IndexedDB */
+  let dbPromise = null;
+  function openBillDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('no_idb'));
+      const req = indexedDB.open(BILL_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(BILL_STORE)) db.createObjectStore(BILL_STORE, { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return dbPromise;
+  }
+
+  async function saveBill(id, dataUrl) {
+    const db = await openBillDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BILL_STORE, 'readwrite');
+      tx.objectStore(BILL_STORE).put({ id, dataUrl });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function getBill(id) {
+    if (!id) return null;
+    try {
+      const db = await openBillDb();
+      return await new Promise((resolve) => {
+        const req = db.transaction(BILL_STORE, 'readonly').objectStore(BILL_STORE).get(id);
+        req.onsuccess = () => resolve(req.result ? req.result.dataUrl : null);
+        req.onerror = () => resolve(null);
+      });
+    } catch { return null; }
+  }
+
+  async function getAllBills() {
+    try {
+      const db = await openBillDb();
+      return await new Promise((resolve) => {
+        const req = db.transaction(BILL_STORE, 'readonly').objectStore(BILL_STORE).getAll();
+        req.onsuccess = () => {
+          const out = {};
+          for (const item of req.result || []) {
+            if (item && item.id && typeof item.dataUrl === 'string') out[item.id] = item.dataUrl;
+          }
+          resolve(out);
+        };
+        req.onerror = () => resolve({});
+      });
+    } catch { return {}; }
+  }
+
+  async function deleteBill(id) {
+    if (!id) return;
+    try {
+      const db = await openBillDb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(BILL_STORE, 'readwrite');
+        tx.objectStore(BILL_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch { /* ignore */ }
+  }
+
+  async function replaceAllBills(billMap) {
+    const db = await openBillDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BILL_STORE, 'readwrite');
+      const store = tx.objectStore(BILL_STORE);
+      store.clear();
+      for (const [id, dataUrl] of Object.entries(billMap || {})) {
+        store.put({ id, dataUrl });
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function cleanupOrphanBills() {
+    if (loadProblem) return;
+    try {
+      const db = await openBillDb();
+      const used = new Set(state.txns.map((x) => x.billId).filter(Boolean));
+      const keys = await new Promise((resolve) => {
+        const req = db.transaction(BILL_STORE, 'readonly').objectStore(BILL_STORE).getAllKeys();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+      for (const k of keys) {
+        if (!used.has(k)) await deleteBill(k);
+      }
+    } catch { /* ignore */ }
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith('image/')) return reject(new Error('not_image'));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read_err'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('img_err'));
+        img.onload = () => {
+          const maxDim = 1200;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   /* ------------------------------------------------------------------ state */
   let counter = 0;
@@ -94,7 +234,6 @@
     return { v: 1, lang: 'ta', parties: [], txns: [] };
   }
 
-  // Validates anything that comes from storage or from a backup file. Returns a clean state or null.
   function sanitize(d) {
     if (!d || typeof d !== 'object' || d.v !== 1) return null;
     const str = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
@@ -124,10 +263,24 @@
       txIds.add(x.id);
       txns.push({
         id: x.id, partyId: x.partyId, type: x.type, paise: x.paise,
-        date: x.date, note: str(x.note, 200), createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0,
+        date: x.date, note: str(x.note, 200),
+        billId: typeof x.billId === 'string' && x.billId.length <= 64 ? x.billId : '',
+        createdAt: Number.isFinite(x.createdAt) ? x.createdAt : 0,
       });
     }
     return { v: 1, lang: d.lang === 'en' ? 'en' : 'ta', parties, txns };
+  }
+
+  function sanitizeBills(d, txns) {
+    const out = {};
+    if (!d || !d.bills || typeof d.bills !== 'object') return out;
+    const validIds = new Set(txns.map((x) => x.billId).filter(Boolean));
+    for (const [k, v] of Object.entries(d.bills)) {
+      if (validIds.has(k) && typeof v === 'string' && v.startsWith('data:image/') && v.length <= 3_000_000) {
+        out[k] = v;
+      }
+    }
+    return out;
   }
 
   function load() {
@@ -159,7 +312,6 @@
     return true;
   }
 
-  // Change the state, save it, and roll back if saving fails.
   function commit(change) {
     const before = JSON.stringify(state);
     change();
@@ -176,7 +328,7 @@
     for (const [k, v] of Object.entries(props || {})) {
       if (v === null || v === undefined || v === false) continue;
       if (k === 'class') el.className = v;
-      else if (k === 'text') el.textContent = v; // always as plain text, never as HTML
+      else if (k === 'text') el.textContent = v;
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : String(v));
     }
@@ -197,7 +349,6 @@
   const fmt = (p) => { const a = Math.abs(p); return (a % 100 === 0 ? nf0 : nf2).format(a / 100); };
   const rupees = (p) => (p < 0 ? '−₹' : '₹') + fmt(p);
 
-  // "1250" -> 125000, "1,250.5" -> 125050. Null for empty, zero, negative, 3+ decimals or non-numbers.
   function parsePaise(input) {
     const s = String(input).trim().replace(/,/g, '');
     if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(s)) return null;
@@ -228,7 +379,6 @@
       .format(new Date(y, m - 1, d));
   }
 
-  // Digits for wa.me and sms: links. Null when the number looks wrong.
   function normalizePhone(p) {
     const digits = String(p).replace(/\D/g, '');
     if (digits.length === 10) return COUNTRY_CODE + digits;
@@ -268,9 +418,9 @@
   }
 
   /* ---------------------------------------------------------------- dialogs */
-  function openDialog(title, build) {
+  function openDialog(title, build, extraClass = '') {
     const titleId = 'dt' + ++counter;
-    const d = h('dialog', { class: 'dlg', 'aria-labelledby': titleId });
+    const d = h('dialog', { class: ('dlg ' + extraClass).trim(), 'aria-labelledby': titleId });
     d.append(h('h2', { id: titleId, text: title }), build(() => d.close()));
     d.addEventListener('close', () => d.remove());
     document.body.append(d);
@@ -285,6 +435,31 @@
         h('div', { class: 'actions' },
           h('button', { type: 'button', class: 'btn secondary', autofocus: true, onclick: close }, t('cancel')),
           h('button', { type: 'button', class: 'btn danger', onclick: () => { close(); onYes(); } }, label))));
+  }
+
+  function billViewDialog(billId, titleText, directDataUrl = null) {
+    openDialog(titleText || t('billWord'), (close) => {
+      const box = h('div', { class: 'form' }, h('p', { class: 'muted', text: t('processingBill') }));
+      const showImg = (url) => {
+        if (!url) {
+          box.replaceChildren(
+            h('p', { class: 'muted', text: t('billMissing') }),
+            h('button', { type: 'button', class: 'btn secondary', onclick: close }, t('close')),
+          );
+          return;
+        }
+        box.replaceChildren(
+          h('img', { class: 'bill-full', src: url, alt: t('billWord') }),
+          h('div', { class: 'actions' },
+            h('a', { class: 'btn secondary', href: url, download: `bill-${todayStr()}.jpg` }, '⬇ ' + t('downloadBill')),
+            h('button', { type: 'button', class: 'btn primary', onclick: close }, t('close')),
+          ),
+        );
+      };
+      if (directDataUrl) showImg(directDataUrl);
+      else getBill(billId).then(showImg);
+      return box;
+    }, 'bill-dlg');
   }
 
   function field(labelText, input) {
@@ -325,12 +500,17 @@
         existing ? h('button', {
           type: 'button', class: 'btn danger',
           onclick: () => confirmDialog(t('confirmDeleteParty', { name: existing.name }), t('delete'), () => {
+            const deletedBillIds = state.txns.filter((x) => x.partyId === existing.id && x.billId).map((x) => x.billId);
             const ok = commit(() => {
               state.parties = state.parties.filter((p) => p.id !== existing.id);
               state.txns = state.txns.filter((x) => x.partyId !== existing.id);
             });
             close();
-            if (ok) { location.hash = '#/'; render(); }
+            if (ok) {
+              deletedBillIds.forEach((bid) => deleteBill(bid));
+              location.hash = '#/';
+              render();
+            }
           }),
         }, t('delete')) : null);
       form.addEventListener('submit', (e) => {
@@ -359,11 +539,69 @@
       const note = field(t('note'), h('textarea', { class: 'field', maxlength: '200', rows: '2' }));
       note.input.value = existing ? existing.note : '';
       const kind = choices('type', '', [['gave', t('gaveWord')], ['got', t('gotWord')]], existing ? existing.type : type);
+
+      // Bill upload state inside dialog
+      let newBillData = null;
+      let existingBillData = null;
+      let removeBill = false;
+      const billStatus = h('p', { class: 'err', role: 'alert' });
+      const billBox = h('div', { class: 'bill-box' });
+      const fileInput = h('input', { type: 'file', accept: 'image/*', hidden: true });
+      const pickBtn = h('button', { type: 'button', class: 'btn secondary', onclick: () => fileInput.click() }, '📷 ' + t('addBill'));
+
+      function renderBillBox() {
+        const activeUrl = newBillData || (!removeBill ? existingBillData : null);
+        pickBtn.textContent = '📷 ' + (activeUrl ? t('changeBill') : t('addBill'));
+        if (!activeUrl) {
+          billBox.replaceChildren(pickBtn);
+          return;
+        }
+        billBox.replaceChildren(
+          h('div', { class: 'bill-preview' },
+            h('button', {
+              type: 'button', class: 'bill-thumb-btn', 'aria-label': t('viewBill'),
+              onclick: () => billViewDialog(null, t('billWord'), activeUrl),
+            }, h('img', { class: 'bill-thumb', src: activeUrl, alt: t('billWord') })),
+            h('div', { class: 'bill-preview-actions' },
+              h('button', { type: 'button', class: 'btn secondary', onclick: () => billViewDialog(null, t('billWord'), activeUrl) }, '👁 ' + t('viewBill')),
+              pickBtn,
+              h('button', { type: 'button', class: 'btn ghost', onclick: () => { newBillData = null; removeBill = true; renderBillBox(); } }, '✕ ' + t('removeBill')),
+            ),
+          ),
+        );
+      }
+
+      if (existing && existing.billId) {
+        billBox.replaceChildren(h('p', { class: 'muted', text: t('processingBill') }));
+        getBill(existing.billId).then((url) => { existingBillData = url; renderBillBox(); });
+      } else {
+        renderBillBox();
+      }
+
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        billStatus.textContent = '';
+        pickBtn.disabled = true;
+        pickBtn.textContent = t('processingBill');
+        try {
+          newBillData = await compressImage(file);
+          removeBill = false;
+        } catch {
+          billStatus.textContent = '⚠ ' + t('billError');
+        }
+        pickBtn.disabled = false;
+        renderBillBox();
+      });
+
+      const saveBtn = h('button', { type: 'submit', class: 'btn primary' }, t('save'));
       const form = h('form', { class: 'form', novalidate: true },
         kind, amount.node, date.node, note.node,
+        h('div', {}, h('label', { text: t('billLabel') }), billBox, fileInput, billStatus),
         h('div', { class: 'actions' },
           h('button', { type: 'button', class: 'btn secondary', onclick: close }, t('cancel')),
-          h('button', { type: 'submit', class: 'btn primary' }, t('save'))),
+          saveBtn),
         existing ? h('button', {
           type: 'button', class: 'btn danger',
           onclick: () => {
@@ -375,7 +613,8 @@
             }
           },
         }, t('delete')) : null);
-      form.addEventListener('submit', (e) => {
+
+      form.addEventListener('submit', async (e) => {
         e.preventDefault();
         clearErrors(amount, date);
         const paise = parsePaise(amount.input.value);
@@ -383,9 +622,29 @@
         if (!validDate(date.input.value)) return showError(date, t('dateError'));
         const tp = form.querySelector('input[name="type"]:checked').value;
         const n = note.input.value.trim().slice(0, 200);
+
+        saveBtn.disabled = true;
+        let finalBillId = existing ? (existing.billId || '') : '';
+        try {
+          if (newBillData) {
+            const oldId = finalBillId;
+            finalBillId = uid();
+            await saveBill(finalBillId, newBillData);
+            if (oldId) deleteBill(oldId);
+          } else if (removeBill) {
+            if (finalBillId) deleteBill(finalBillId);
+            finalBillId = '';
+          }
+        } catch {
+          saveBtn.disabled = false;
+          toast(t('saveFailed'));
+          return;
+        }
+        saveBtn.disabled = false;
+
         const ok = existing
-          ? commit(() => Object.assign(state.txns.find((x) => x.id === existing.id), { type: tp, paise, date: date.input.value, note: n }))
-          : commit(() => state.txns.push({ id: uid(), partyId, type: tp, paise, date: date.input.value, note: n, createdAt: Date.now() }));
+          ? commit(() => Object.assign(state.txns.find((x) => x.id === existing.id), { type: tp, paise, date: date.input.value, note: n, billId: finalBillId }))
+          : commit(() => state.txns.push({ id: uid(), partyId, type: tp, paise, date: date.input.value, note: n, billId: finalBillId, createdAt: Date.now() }));
         if (ok) { close(); render(); }
       });
       return form;
@@ -402,11 +661,17 @@
         fileInput.value = '';
         if (!file) return;
         let clean = null;
+        let cleanBills = {};
         try {
-          if (file.size <= MAX_FILE_BYTES) clean = sanitize(JSON.parse(await file.text()));
+          if (file.size <= MAX_FILE_BYTES) {
+            const raw = JSON.parse(await file.text());
+            clean = sanitize(raw);
+            if (clean) cleanBills = sanitizeBills(raw, clean.txns);
+          }
         } catch { clean = null; }
         if (!clean) { toast(t('restoreBad')); return; }
-        confirmDialog(t('restoreConfirm'), t('restore'), () => {
+        confirmDialog(t('restoreConfirm'), t('restore'), async () => {
+          try { await replaceAllBills(cleanBills); } catch { /* ignore if idb unavailable */ }
           if (commit(() => { clean.lang = state.lang; state = clean; })) { close(); render(); toast(t('restoreDone')); }
         });
       });
@@ -424,8 +689,10 @@
     });
   }
 
-  function downloadBackup() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  async function downloadBackup() {
+    const bills = await getAllBills();
+    const payload = { ...state, bills };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = h('a', { href: url, download: `aara-kanakku-backup-${todayStr()}.json` });
     document.body.append(a);
@@ -510,13 +777,22 @@
       : h('ul', { class: 'entries' }, rows.map(({ x, bal }) => {
         const word = t(x.type === 'gave' ? 'gaveWord' : 'gotWord');
         const spoken = t('entryA11y', { type: word, amount: fmt(x.paise), date: fmtDate(x.date), bal: balText(bal) });
-        return h('li', {}, h('button', { type: 'button', class: 'row', 'aria-label': `${spoken}. ${t('edit')}`, onclick: () => txnDialog(id, x.type, x) },
-          h('span', { class: 'l' },
-            h('div', { text: `${x.type === 'gave' ? '↑' : '↓'} ${word}` }),
-            h('div', { class: 'muted', text: fmtDate(x.date) + (x.note ? ' · ' + x.note : '') })),
-          h('span', { class: 'r' },
-            h('div', { class: 'amt', text: `${x.type === 'gave' ? '+' : '−'} ${rupees(x.paise)}` }),
-            h('div', { class: 'muted', text: balText(bal) }))));
+        const meta = fmtDate(x.date)
+          + (x.billId ? ' · 🧾 ' + t('billWord') : '')
+          + (x.note ? ' · ' + x.note : '');
+        return h('li', { class: 'entry-item' },
+          h('button', { type: 'button', class: 'row', 'aria-label': `${spoken}. ${t('edit')}`, onclick: () => txnDialog(id, x.type, x) },
+            h('span', { class: 'l' },
+              h('div', { text: `${x.type === 'gave' ? '↑' : '↓'} ${word}` }),
+              h('div', { class: 'muted', text: meta })),
+            h('span', { class: 'r' },
+              h('div', { class: 'amt', text: `${x.type === 'gave' ? '+' : '−'} ${rupees(x.paise)}` }),
+              h('div', { class: 'muted', text: balText(bal) }))),
+          x.billId ? h('button', {
+            type: 'button', class: 'btn ghost bill-btn no-print',
+            'aria-label': `${t('viewBill')} (${fmtDate(x.date)})`,
+            onclick: () => billViewDialog(x.billId, `${word} · ${fmtDate(x.date)}`),
+          }, '🧾') : null);
       }));
 
     return h('div', { class: 'wrap' },
@@ -548,10 +824,10 @@
 
   /* -------------------------------------------------------------------- boot */
   window.addEventListener('hashchange', render);
-  // Another tab changed the data: pick it up.
   window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); render(); } });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is optional */ });
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   render();
+  setTimeout(cleanupOrphanBills, 2000);
 })();
