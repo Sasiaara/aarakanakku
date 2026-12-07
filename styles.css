@@ -1,20 +1,20 @@
 /* Theme: Midnight Slate & Mint Emerald (High Contrast) */
 :root {
-  --bg: #eef2f6;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --border: #cbd5e1;
-  --border-input: #64748b;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --accent: #0f766e;
-  --on-accent: #ffffff;
+  --bg: #0b1120;
+  --surface: #131c31;
+  --surface-raised: #1a2540;
+  --border: #2a3958;
+  --border-input: #7c8ea8;
+  --text: #f1f5f9;
+  --text-muted: #a8b8cf;
+  --accent: #34d399;
+  --on-accent: #06281e;
   --danger: #b91c1c;
   --on-danger: #ffffff;
-  --focus: #0f172a;
+  --focus: #ffffff;
   --r-md: 10px;
   --r-lg: 16px;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
