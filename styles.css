@@ -23,7 +23,6 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  /* Tamil glyphs are taller than Latin ones, so the line height is generous. */
   font: 16px/1.6 system-ui, "Noto Sans", "Noto Sans Tamil", sans-serif;
 }
 .noscript { padding: 16px; }
@@ -124,14 +123,40 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .item .amt { font-weight: 700; font-size: 18px; }
 
 .entries { list-style: none; margin: 0; padding: 0; }
+.entry-item {
+  display: flex; align-items: stretch; gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
 .row {
-  display: flex; width: 100%; justify-content: space-between; gap: 12px; text-align: left;
-  background: none; border: 0; border-bottom: 1px solid var(--border);
+  display: flex; flex: 1; width: 100%; justify-content: space-between; gap: 12px; text-align: left;
+  background: none; border: 0;
   color: var(--text); font: inherit; padding: 12px 0; min-height: 56px; cursor: pointer;
 }
 .row .l { min-width: 0; overflow-wrap: anywhere; }
 .row .r { text-align: right; flex: none; max-width: 50%; }
 .row .amt { font-weight: 700; font-size: 18px; }
+.bill-btn { flex: none; align-self: center; font-size: 20px; padding: 0 8px; }
+
+.bill-box { display: grid; gap: 8px; }
+.bill-preview {
+  display: grid; gap: 10px; padding: 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.bill-thumb-btn {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+}
+.bill-thumb {
+  display: block; width: 100%; max-height: 160px; object-fit: contain;
+  border-radius: 6px; background: #ffffff;
+}
+.bill-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.bill-preview-actions .btn { flex: 1 1 110px; min-height: 40px; font-size: 14px; }
+
+dialog.dlg.bill-dlg { width: min(95vw, 540px); }
+.bill-full {
+  display: block; width: 100%; max-height: 68vh; object-fit: contain;
+  border-radius: var(--r-md); background: #ffffff;
+}
 
 .empty { text-align: center; padding: 32px 16px; }
 .empty h2 { margin-bottom: 8px; }
