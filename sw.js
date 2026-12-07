@@ -1,6 +1,5 @@
-// Offline support: the app files are cached on first visit and served from the cache afterwards.
-// To ship a new version, change CACHE (for example to 'aara-kanakku-v2'); old caches are deleted on activate.
-const CACHE = 'aara-kanakku-v3';
+// Offline support + automatic updates when online
+const CACHE = 'aara-kanakku-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -14,7 +13,9 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -29,10 +30,21 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // never touch other sites
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(
-      (hit) => hit || fetch(req).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())),
-    ),
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then(
+          (hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()),
+        ),
+      ),
   );
 });
