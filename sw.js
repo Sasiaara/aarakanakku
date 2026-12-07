@@ -1,6 +1,6 @@
 // Offline support: the app files are cached on first visit and served from the cache afterwards.
 // To ship a new version, change CACHE (for example to 'aara-kanakku-v2'); old caches are deleted on activate.
-const CACHE = 'aara-kanakku-v2';
+const CACHE = 'aara-kanakku-v3';
 const ASSETS = [
   './',
   './index.html',
